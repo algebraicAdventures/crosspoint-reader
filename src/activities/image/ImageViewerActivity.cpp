@@ -135,14 +135,14 @@ void ImageViewerActivity::onEnter() {
   state = State::Browsing;
   xSemaphoreGive(renderingMutex);
 
-  updateRequired = true;
-
   xTaskCreate(&ImageViewerActivity::taskTrampoline, "ImageViewerActivityTask",
               4096,               // Stack size
               this,               // Parameters
               1,                  // Priority
               &displayTaskHandle  // Task handle
   );
+
+  requestUpdate();
 }
 
 void ImageViewerActivity::onExit() {
@@ -191,7 +191,7 @@ void ImageViewerActivity::loop() {
                 xSemaphoreGive(renderingMutex);
 
                 loadFiles();
-                updateRequired = true;
+                requestUpdate();
             } else {
                 onGoHome();
             }
@@ -210,7 +210,7 @@ void ImageViewerActivity::loop() {
             basepath += selected;
             xSemaphoreGive(renderingMutex);
             loadFiles();
-            updateRequired = true;
+            requestUpdate();
         } else {
             // It's an image
             openImage(selected);
@@ -223,7 +223,7 @@ void ImageViewerActivity::loop() {
           selectorIndex = (selectorIndex + files.size() - 1) % files.size();
         }
         xSemaphoreGive(renderingMutex);
-        updateRequired = true;
+        requestUpdate();
       } else if (nextReleased) {
         xSemaphoreTake(renderingMutex, portMAX_DELAY);
         if (skipPage) {
@@ -232,12 +232,12 @@ void ImageViewerActivity::loop() {
           selectorIndex = (selectorIndex + 1) % files.size();
         }
         xSemaphoreGive(renderingMutex);
-        updateRequired = true;
+        requestUpdate();
       } else if (settingsReleased) {
         xSemaphoreTake(renderingMutex, portMAX_DELAY);
         state = State::Settings;
         xSemaphoreGive(renderingMutex);
-        updateRequired = true;
+        requestUpdate();
       }
 
   } else if (state == State::Viewing) {
@@ -245,7 +245,7 @@ void ImageViewerActivity::loop() {
           xSemaphoreTake(renderingMutex, portMAX_DELAY);
           state = State::Browsing;
           xSemaphoreGive(renderingMutex);
-          updateRequired = true;
+          requestUpdate();
       } else if (nextReleased) {
           nextSlide();
       } else if (prevReleased) {
@@ -262,14 +262,14 @@ void ImageViewerActivity::loop() {
           imageSettingSelection = 0;  // Start with brightness selected
           state = State::ImageSettings;
           xSemaphoreGive(renderingMutex);
-          updateRequired = true;
+          requestUpdate();
       }
   } else if (state == State::Slideshow) {
       if (backReleased || confirmReleased) {
           xSemaphoreTake(renderingMutex, portMAX_DELAY);
           state = State::Viewing; // Stop slideshow
           xSemaphoreGive(renderingMutex);
-          updateRequired = true;
+          requestUpdate();
       }
       // Timer check is done in displayTaskLoop (Wait, no, I should do it here)
       if (millis() - lastSlideTime > (unsigned long)slideshowIntervalSeconds * 1000) {
@@ -286,19 +286,19 @@ void ImageViewerActivity::loop() {
           xSemaphoreTake(renderingMutex, portMAX_DELAY);
           state = State::Browsing;
           xSemaphoreGive(renderingMutex);
-          updateRequired = true;
+          requestUpdate();
       } else if (prevReleased) {
           xSemaphoreTake(renderingMutex, portMAX_DELAY);
           intervalIndex = (intervalIndex - 1 + 5) % 5;
           slideshowIntervalSeconds = availableIntervals[intervalIndex];
           xSemaphoreGive(renderingMutex);
-          updateRequired = true;
+          requestUpdate();
       } else if (nextReleased) {
           xSemaphoreTake(renderingMutex, portMAX_DELAY);
           intervalIndex = (intervalIndex + 1) % 5;
           slideshowIntervalSeconds = availableIntervals[intervalIndex];
           xSemaphoreGive(renderingMutex);
-          updateRequired = true;
+          requestUpdate();
       }
   } else if (state == State::ImageSettings) {
       // Image brightness/contrast settings
@@ -313,19 +313,19 @@ void ImageViewerActivity::loop() {
           xSemaphoreTake(renderingMutex, portMAX_DELAY);
           state = State::Viewing;
           xSemaphoreGive(renderingMutex);
-          updateRequired = true;
+          requestUpdate();
       } else if (confirmReleased) {
           // Apply settings and return to viewing
           xSemaphoreTake(renderingMutex, portMAX_DELAY);
           state = State::Viewing;
           xSemaphoreGive(renderingMutex);
-          updateRequired = true;
+          requestUpdate();
       } else if (upReleased || downReleased) {
           // Toggle between brightness (0) and contrast (1)
           xSemaphoreTake(renderingMutex, portMAX_DELAY);
           imageSettingSelection = (imageSettingSelection + 1) % 2;
           xSemaphoreGive(renderingMutex);
-          updateRequired = true;
+          requestUpdate();
       } else if (leftReleased) {
           // Decrease current setting
           xSemaphoreTake(renderingMutex, portMAX_DELAY);
@@ -335,7 +335,7 @@ void ImageViewerActivity::loop() {
               contrast = std::max(-50, contrast - 1);
           }
           xSemaphoreGive(renderingMutex);
-          updateRequired = true;
+          requestUpdate();
       } else if (rightReleased) {
           // Increase current setting
           xSemaphoreTake(renderingMutex, portMAX_DELAY);
@@ -345,7 +345,7 @@ void ImageViewerActivity::loop() {
               contrast = std::min(50, contrast + 1);
           }
           xSemaphoreGive(renderingMutex);
-          updateRequired = true;
+          requestUpdate();
       }
   }
 }
@@ -361,7 +361,7 @@ void ImageViewerActivity::openImage(const std::string& imageName) {
     }
     state = State::Viewing;
     xSemaphoreGive(renderingMutex);
-    updateRequired = true;
+    requestUpdate();
 }
 
 void ImageViewerActivity::startSlideshow(const std::string& startImage) {
@@ -386,7 +386,7 @@ void ImageViewerActivity::startSlideshow(const std::string& startImage) {
     state = State::Slideshow;
     lastSlideTime = millis();
     xSemaphoreGive(renderingMutex);
-    updateRequired = true;
+    requestUpdate();
 }
 
 void ImageViewerActivity::nextSlide() {
@@ -397,7 +397,7 @@ void ImageViewerActivity::nextSlide() {
     }
     currentImageIndex = (currentImageIndex + 1) % imageFiles.size();
     xSemaphoreGive(renderingMutex);
-    updateRequired = true;
+    requestUpdate();
 }
 
 void ImageViewerActivity::prevSlide() {
@@ -408,20 +408,25 @@ void ImageViewerActivity::prevSlide() {
     }
     currentImageIndex = (currentImageIndex - 1 + imageFiles.size()) % imageFiles.size();
     xSemaphoreGive(renderingMutex);
-    updateRequired = true;
+    requestUpdate();
 }
 
+void ImageViewerActivity::requestUpdate() {
+  updateRequired = true;
+  if (displayTaskHandle != nullptr) {
+    xTaskNotifyGive(displayTaskHandle);
+  }
+}
 
 void ImageViewerActivity::displayTaskLoop() {
   while (true) {
-    if (updateRequired) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    while (updateRequired) {
       updateRequired = false;
       xSemaphoreTake(renderingMutex, portMAX_DELAY);
       render();
       xSemaphoreGive(renderingMutex);
     }
-
-    vTaskDelay(10 / portTICK_PERIOD_MS);
   }
 }
 

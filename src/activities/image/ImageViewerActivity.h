@@ -43,7 +43,7 @@ class ImageViewerActivity final : public Activity {
   int contrast = 0;           // Range: -50 to +50, default 0
   int imageSettingSelection = 0;  // 0 = brightness, 1 = contrast
 
-  bool updateRequired = false;
+  volatile bool updateRequired = false;
 
   // Callbacks
   const std::function<void()> onGoHome;
@@ -64,6 +64,8 @@ class ImageViewerActivity final : public Activity {
   void startSlideshow(const std::string& startImage = "");
   void nextSlide();
   void prevSlide();
+
+  void requestUpdate();
 
  public:
   explicit ImageViewerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
